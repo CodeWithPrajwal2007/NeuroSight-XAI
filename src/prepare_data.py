@@ -61,7 +61,7 @@ def collect_images(data_dir: Path) -> tuple[list[dict], int, int]:
         seen_hashes.add(img_hash)
         records.append(
             {
-                "image_path": str(path.resolve()),
+                "image_path": path.relative_to(data_dir).as_posix(),
                 "label": LABEL_TO_IDX[class_name],
                 "class_name": class_name,
             }
