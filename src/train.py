@@ -178,12 +178,17 @@ def build_dataloaders(args: argparse.Namespace) -> tuple[DataLoader[Any], DataLo
             "You can still verify the training loop end-to-end with `--smoke-test`."
         ) from exc
 
+    data_dir = Path(args.data_dir) if args.data_dir else None
+    if data_dir is not None and not data_dir.exists():
+        raise FileNotFoundError(f"Dataset directory not found: {data_dir}")
+
     train_csv = Path(args.train_csv) if args.train_csv else SPLITS_DIR / "train.csv"
     val_csv = Path(args.val_csv) if args.val_csv else SPLITS_DIR / "val.csv"
     candidate_kwargs = {
         "batch_size": args.batch_size,
         "num_workers": args.num_workers,
         "splits_dir": SPLITS_DIR,
+        "data_dir": data_dir,
         "train_csv": train_csv,
         "val_csv": val_csv,
         "img_size": IMG_SIZE,
@@ -217,10 +222,24 @@ def build_dataloaders(args: argparse.Namespace) -> tuple[DataLoader[Any], DataLo
         train_tf, val_tf = _default_transforms()
 
     train_ds = _call_with_supported_kwargs(
-        dataset_cls, {"csv_path": train_csv, "split_csv": train_csv, "transform": train_tf, "is_train": True}
+        dataset_cls,
+        {
+            "csv_path": train_csv,
+            "split_csv": train_csv,
+            "data_dir": data_dir,
+            "transform": train_tf,
+            "is_train": True,
+        },
     )
     val_ds = _call_with_supported_kwargs(
-        dataset_cls, {"csv_path": val_csv, "split_csv": val_csv, "transform": val_tf, "is_train": False}
+        dataset_cls,
+        {
+            "csv_path": val_csv,
+            "split_csv": val_csv,
+            "data_dir": data_dir,
+            "transform": val_tf,
+            "is_train": False,
+        },
     )
     pin_memory = torch.cuda.is_available()
     train_loader = DataLoader(
@@ -237,7 +256,7 @@ def _compute_class_weights(dataset: Any, device: torch.device) -> torch.Tensor |
     raw_labels: list[Any] | None = None
     for attr in ("targets", "labels"):
         val = getattr(dataset, attr, None)
-        if val is not None:
+        if val is not None and not isinstance(val, dict):
             raw_labels = list(val)
             break
 
@@ -667,6 +686,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dropout", type=float, default=0.3, help="Classifier/fusion dropout rate.")
     parser.add_argument("--num-workers", type=int, default=2, help="DataLoader worker processes.")
     parser.add_argument("--seed", type=int, default=SEED, help="Random seed.")
+    parser.add_argument(
+        "--data-dir",
+        type=str,
+        default=None,
+        help="Root directory containing the MRI image folders referenced by split CSVs (forwarded to src.dataset).",
+    )
     parser.add_argument(
         "--train-csv",
         type=str,
